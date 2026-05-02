@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code the Countdown: Vibrant Factory</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    body, html {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      background: #0a0b10;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%; height: 100%;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-[#0a0b10] text-white font-mono overflow-hidden relative select-none w-full h-full">
+  <canvas id="canvas" class="absolute inset-0"></canvas>
+  
+  <div id="ui" class="absolute inset-0 pointer-events-none">
+    <div class="absolute top-8 left-8 border-l-4 border-blue-500 pl-4 bg-black/40 backdrop-blur-sm p-4 rounded-r-lg shadow-2xl">
+      <div class="text-xs text-blue-400 font-bold tracking-widest uppercase mb-1">Logistics Status</div>
+      <div class="text-2xl font-black">FACTORY // ACTIVE</div>
+      <div class="flex gap-2 mt-2 opacity-70">
+        <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+        <div class="text-[10px] uppercase tracking-tighter">Throughput: 100% // Latency: 14ms</div>
+      </div>
+    </div>
+    
+    <div class="absolute top-8 right-8 text-right bg-black/40 backdrop-blur-sm p-4 rounded-lg border border-white/10">
+      <div class="text-[10px] text-gray-500 uppercase">Operational Sector</div>
+      <div class="text-lg font-bold text-yellow-400">IO-2026-ALPHA</div>
+    </div>
+
+    <div class="absolute bottom-8 left-8 flex flex-col gap-1">
+      <div class="flex items-center gap-2 mb-2">
+        <div class="px-2 py-0.5 bg-red-500 text-[10px] font-bold rounded">LIVE</div>
+        <div class="text-[10px] uppercase text-gray-400">Data Stream: Constructing...</div>
+      </div>
+      <div class="h-1 w-48 bg-gray-800 rounded-full overflow-hidden">
+        <div id="progressBar" class="h-full bg-blue-500 transition-all duration-300" style="width: 100%"></div>
+      </div>
+    </div>
+
+    <div class="absolute bottom-8 right-8 flex flex-col items-end">
+      <h1 id="instruction" class="text-xs text-blue-400 mb-1 font-bold tracking-widest uppercase animate-pulse">[ Click or Space to Ship ]</h1>
+      <div class="text-4xl font-black tracking-tighter text-white/20">SHIPPING HUB 01</div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    let w, h;
+    function resize() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const TILE_W = 18;
+    const TILE_H = 9;
+    const BLOCK_H = 18;
+    
+    const FONT = {
+      '0': ['111','101','101','101','111'],
+      '1': ['010','110','010','010','111'],
+      '2': ['111','001','111','100','111'],
+      '3': ['111','001','011','001','111'],
+      '4': ['101','101','111','001','001'],
+      '5': ['111','100','111','001','111'],
+      '6': ['111','100','111','101','111'],
+      '7': ['111','001','010','100','100'],
+      '8': ['111','101','111','101','111'],
+      '9': ['111','101','111','001','111'],
+      'W': ['101','101','101','111','101'],
+      'E': ['111','100','111','100','111'],
+      'L': ['100','100','100','100','111'],
+      'C': ['011','100','100','100','011'],
+      'O': ['111','101','101','101','111'],
+      'M': ['101','111','101','101','101'],
+      'T': ['111','010','010','010','010'],
+      'I': ['111','010','010','010','111'],
+      '/': ['001','001','010','100','100'],
+      '!': ['010','010','010','000','010'],
+      ' ': ['000','000','000','000','000']
+    };
+
+    const GOOGLE_COLORS = [
+      {h: 217, s: 89, l: 61}, // Blue
+      {h: 5, s: 81, l: 56},   // Red
+      {h: 43, s: 96, l: 50},  // Yellow
+      {h: 137, s: 53, l: 43}  // Green
+    ];
+
+    function toScreen(x, y, z) {
+      const cx = w / 2;
+      const cy = h / 2 + 100;
+      const sx = cx + (x - z) * TILE_W;
+      const sy = cy + (x + z) * TILE_H - y * BLOCK_H;
+      return {x: sx, y: sy};
+    }
+
+    function drawCube(x, y, z, colorObj, pulseAmount = 0, scale = 1) {
+      const pts = toScreen(x, y, z);
+      let tw = TILE_W * scale;
+      let th = TILE_H * scale;
+      let bh = BLOCK_H * scale;
+      
+      let cx = pts.x;
+      let cy = pts.y;
+
+      const maxL = 95;
+      const topShade = Math.min(maxL, colorObj.l + 15 + pulseAmount);
+      const rightShade = Math.min(maxL, colorObj.l - 5 + pulseAmount);
+      const leftShade = Math.min(maxL, colorObj.l - 20 + pulseAmount);
+
+      // Top face
+      ctx.fillStyle = `hsl(${colorObj.h}, ${colorObj.s}%, ${topShade}%)`;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - bh);
+      ctx.lineTo(cx + tw, cy - th - bh);
+      ctx.lineTo(cx, cy - th*2 - bh);
+      ctx.lineTo(cx - tw, cy - th - bh);
+      ctx.fill();
+
+      // Right face
+      ctx.fillStyle = `hsl(${colorObj.h}, ${colorObj.s}%, ${rightShade}%)`;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - bh);
+      ctx.lineTo(cx + tw, cy - th - bh);
+      ctx.lineTo(cx + tw, cy - th);
+      ctx.lineTo(cx, cy);
+      ctx.fill();
+
+      // Left face
+      ctx.fillStyle = `hsl(${colorObj.h}, ${colorObj.s}%, ${leftShade}%)`;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - bh);
+      ctx.lineTo(cx - tw, cy - th - bh);
+      ctx.lineTo(cx - tw, cy - th);
+      ctx.lineTo(cx, cy);
+      ctx.fill();
+      
+      // Edge highlights
+      ctx.strokeStyle = `hsla(${colorObj.h}, ${colorObj.s}%, 100%, 0.2)`;
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+    }
+
+    let voxels = [];
+    let currentNumber = 10;
+    let state = 'BUILDING';
+    let frames = 0;
+    const PACKETS = [];
+
+    function getCol(i) { return GOOGLE_COLORS[i % GOOGLE_COLORS.length]; }
+
+    function initWelcome() {
+      voxels = [];
+      const lines = [
+        "WELCOME",
+        "TO",
+        "I/O!"
+      ];
+      
+      let startY = 15;
+      
+      lines.forEach((str, lineIdx) => {
+        const totalW = str.length * 4 - 1;
+        const startX = -totalW / 2;
+        
+        for (let i = 0; i < str.length; i++) {
+          let charData = FONT[str[i]];
+          if (!charData) charData = FONT[' '];
+          let col = getCol(i + lineIdx * 2);
+          for (let py = 0; py < 5; py++) {
+            for (let px = 0; px < 3; px++) {
+              if (charData[py][px] === '1') {
+                for(let pz = 0; pz < 1; pz++) {
+                  voxels.push({
+                     tx: startX + i * 4 + px + 0.5,
+                     ty: startY - py,
+                     tz: pz,
+                     x: (Math.random() - 0.5) * 40,
+                     y: Math.random() * 40 + 20,
+                     z: (Math.random() - 0.5) * 40,
+                     col: col,
+                     delay: Math.random() * 60 + lineIdx * 30,
+                     pulse: 0,
+                     vx: 0, vy: 0, vz: 0
+                  });
+                }
+              }
+            }
+          }
+        }
+        startY -= 7;
+      });
+      state = 'BUILDING_WELCOME';
+      frames = 0;
+    }
+
+    function initNumber(num) {
+      voxels = [];
+      const str = num.toString();
+      const totalW = str.length * 4 - 1;
+      const startX = -totalW / 2;
+      const numColorOffset = 10 - num;
+
+      for (let i = 0; i < str.length; i++) {
+        let charData = FONT[str[i]];
+        let col = getCol(numColorOffset);
+        for (let py = 0; py < 5; py++) {
+          for (let px = 0; px < 3; px++) {
+            if (charData[py][px] === '1') {
+              for(let pz = 0; pz < 1; pz++) {
+                voxels.push({
+                   tx: startX + i * 4 + px + 0.5,
+                   ty: 5 - py,
+                   tz: pz,
+                   x: (Math.random() - 0.5) * 40,
+                   y: Math.random() * 40 + 20,
+                   z: (Math.random() - 0.5) * 40,
+                   col: col,
+                   delay: Math.random() * 60,
+                   pulse: 0,
+                   vx: 0, vy: 0, vz: 0
+                });
+              }
+            }
+          }
+        }
+      }
+      state = 'BUILDING';
+      frames = 0;
+    }
+
+    let audioCtx;
+    let masterGain;
+
+    function initAudio() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.6;
+      masterGain.connect(audioCtx.destination);
+
+      // --- Ambient Hum ---
+      const humOsc = audioCtx.createOscillator();
+      humOsc.type = 'triangle';
+      humOsc.frequency.value = 55;
+      
+      const humFilter = audioCtx.createBiquadFilter();
+      humFilter.type = 'lowpass';
+      humFilter.frequency.value = 150;
+
+      const humGain = audioCtx.createGain();
+      humGain.gain.setValueAtTime(0, audioCtx.currentTime);
+      humGain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 2);
+      
+      humOsc.connect(humFilter);
+      humFilter.connect(humGain);
+      humGain.connect(masterGain);
+      humOsc.start();
+
+      // --- Electronic Pulse ---
+      const pulseOsc = audioCtx.createOscillator();
+      pulseOsc.type = 'sine';
+      pulseOsc.frequency.value = 110;
+
+      const pulseGain = audioCtx.createGain();
+      pulseGain.gain.value = 0; 
+
+      const lfo = audioCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.5; 
+      
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 0.08; 
+      
+      lfo.connect(lfoGain);
+      lfoGain.connect(pulseGain.gain);
+
+      pulseOsc.connect(pulseGain);
+      pulseGain.connect(masterGain);
+      
+      pulseOsc.start();
+      lfo.start();
+
+      scheduleClanks();
+    }
+
+    function scheduleClanks() {
+      if (!audioCtx) return;
+      playClank();
+      setTimeout(scheduleClanks, 3000 + Math.random() * 6000);
+    }
+
+    function playClank() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      osc1.type = 'square';
+      osc2.type = 'triangle';
+      
+      osc1.frequency.setValueAtTime(600 + Math.random() * 200, audioCtx.currentTime);
+      osc2.frequency.setValueAtTime(900 + Math.random() * 300, audioCtx.currentTime);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1200;
+      filter.Q.value = 5;
+
+      const env = audioCtx.createGain();
+      env.gain.setValueAtTime(0, audioCtx.currentTime);
+      env.gain.linearRampToValueAtTime(0.05, audioCtx.currentTime + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(env);
+      env.connect(masterGain);
+
+      osc1.start();
+      osc2.start();
+      osc1.stop(audioCtx.currentTime + 0.3);
+      osc2.stop(audioCtx.currentTime + 0.3);
+    }
+
+    function playShipSound() {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sawtooth';
+      
+      osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 0.4);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1500, audioCtx.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.4);
+
+      const env = audioCtx.createGain();
+      env.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      env.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(masterGain);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.5);
+    }
+
+    function playExplodeSound() {
+      if (!audioCtx) return;
+      const bufferSize = audioCtx.sampleRate * 2.0; 
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const noiseFilter = audioCtx.createBiquadFilter();
+      noiseFilter.type = 'lowpass';
+      noiseFilter.frequency.setValueAtTime(3000, audioCtx.currentTime);
+      noiseFilter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 2.0);
+
+      const noiseEnv = audioCtx.createGain();
+      noiseEnv.gain.setValueAtTime(0.8, audioCtx.currentTime);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 2.0);
+
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + 2.0);
+
+      const oscEnv = audioCtx.createGain();
+      oscEnv.gain.setValueAtTime(1.0, audioCtx.currentTime);
+      oscEnv.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 2.0);
+
+      noise.connect(noiseFilter);
+      noiseFilter.connect(noiseEnv);
+      noiseEnv.connect(masterGain);
+
+      osc.connect(oscEnv);
+      oscEnv.connect(masterGain);
+
+      noise.start();
+      osc.start();
+      noise.stop(audioCtx.currentTime + 2.1);
+      osc.stop(audioCtx.currentTime + 2.1);
+    }
+
+    window.addEventListener('pointerdown', () => { if (!audioCtx) initAudio(); }, {once: true});
+    window.addEventListener('keydown', () => { if (!audioCtx) initAudio(); }, {once: true});
+
+    window.addEventListener('pointerdown', triggerNext);
+    window.addEventListener('keydown', e => { if(e.code === 'Space') triggerNext(); });
+
+    function triggerNext() {
+      initAudio();
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      if (state !== 'BUILDING' && state !== 'IDLE') return;
+      if (currentNumber === 1) {
+        state = 'EXPLODING';
+        frames = 0;
+        document.getElementById('ui').style.display = 'none';
+        voxels.forEach(v => {
+          v.vx = (Math.random() - 0.5) * 1.2;
+          v.vy = Math.random() * 2.0 + 1.0;
+          v.vz = (Math.random() - 0.5) * 1.2;
+        });
+        playExplodeSound();
+      } else {
+        state = 'SHIPPING';
+        frames = 0;
+        voxels.forEach(v => {
+          v.vy = Math.random() * -0.2 - 0.1;
+        });
+        playShipSound();
+      }
+    }
+
+    for(let i=0; i<60; i++) {
+       PACKETS.push({
+          x: Math.floor((Math.random() - 0.5)*30),
+          z: Math.floor((Math.random() - 0.5)*30),
+          speed: (Math.random() > 0.5 ? 1 : -1) * (0.05 + Math.random()*0.05),
+          axis: Math.random() > 0.5 ? 'x' : 'z',
+          col: getCol(Math.floor(Math.random()*4))
+       });
+    }
+
+    function update() {
+      frames++;
+      let settled = true;
+      let allOffscreen = true;
+
+      PACKETS.forEach(p => {
+         p[p.axis] += p.speed;
+         if (p[p.axis] > 15) p[p.axis] = -15;
+         if (p[p.axis] < -15) p[p.axis] = 15;
+      });
+
+      voxels.forEach(v => {
+        if (state === 'BUILDING' || state === 'IDLE' || state === 'BUILDING_WELCOME' || state === 'WELCOME_IDLE') {
+          if (v.delay > 0) {
+            v.delay--;
+            settled = false;
+          } else {
+            v.x += (v.tx - v.x) * 0.15;
+            v.y += (v.ty - v.y) * 0.15;
+            v.z += (v.tz - v.z) * 0.15;
+            let dist = Math.abs(v.tx-v.x) + Math.abs(v.ty-v.y) + Math.abs(v.tz-v.z);
+            if (dist > 0.05) settled = false;
+
+            if (state === 'IDLE' || state === 'WELCOME_IDLE') {
+              v.y = v.ty + Math.sin(frames * 0.04 + v.tx) * 0.15;
+              if (currentNumber === 1 || state === 'WELCOME_IDLE') {
+                let flash = Math.sin(frames * 0.15) * 35;
+                v.pulse = flash > 0 ? flash : 0;
+              }
+            }
+          }
+        } else if (state === 'SHIPPING') {
+           v.vy -= 0.06;
+           v.y += v.vy;
+           v.x += (0 - v.x) * 0.03;
+           v.z += (0 - v.z) * 0.03;
+           if (v.y > -20) allOffscreen = false;
+        } else if (state === 'EXPLODING') {
+           v.vy -= 0.06;
+           v.x += v.vx;
+           v.y += v.vy;
+           v.z += v.vz;
+           v.pulse = Math.max(0, 60 - frames);
+        }
+      });
+
+      const progress = document.getElementById('progressBar');
+      if (progress) progress.style.width = (currentNumber * 10) + '%';
+      
+      if (state === 'BUILDING' && settled) state = 'IDLE';
+      if (state === 'BUILDING_WELCOME' && settled) state = 'WELCOME_IDLE';
+      if (state === 'SHIPPING' && allOffscreen && frames > 30) {
+         currentNumber--;
+         if (currentNumber < 1) currentNumber = 10;
+         initNumber(currentNumber);
+      }
+      if (state === 'EXPLODING' && frames > 130) {
+         initWelcome();
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+      ctx.lineWidth = 1;
+      for (let i = -15; i <= 15; i++) {
+        let p1 = toScreen(i, 0, -15);
+        let p2 = toScreen(i, 0, 15);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        p1 = toScreen(-15, 0, i);
+        p2 = toScreen(15, 0, i);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+
+      if (state === 'SHIPPING') {
+        ctx.fillStyle = '#030408';
+        let p1 = toScreen(-7, -0.1, -7);
+        let p2 = toScreen(7, -0.1, -7);
+        let p3 = toScreen(7, -0.1, 7);
+        let p4 = toScreen(-7, -0.1, 7);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 188, 5, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      let renderList = [];
+      PACKETS.forEach(p => {
+         renderList.push({ ...p, y: 0.1, isPacket: true });
+      });
+
+      voxels.forEach(v => {
+         if(v.delay <= 0 || state === 'SHIPPING' || state === 'EXPLODING') {
+            renderList.push(v);
+         }
+      });
+
+      renderList.sort((a, b) => {
+         const depthA = a.x + a.z;
+         const depthB = b.x + b.z;
+         if (Math.abs(depthA - depthB) < 0.2) return a.y - b.y;
+         return depthA - depthB;
+      });
+
+      renderList.forEach(item => {
+         if (item.isPacket) {
+            drawCube(item.x, item.y, item.z, item.col, 10, 0.25);
+         } else {
+            drawCube(item.x, item.y, item.z, item.col, item.pulse, 1);
+         }
+      });
+
+      if (state === 'EXPLODING') {
+         ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0, 0.4 - (frames / 120))})`;
+         ctx.fillRect(0,0,w,h);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    initNumber(currentNumber);
+    loop();
+  </script>
+</body>
+</html>

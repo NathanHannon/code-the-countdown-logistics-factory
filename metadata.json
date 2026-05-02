@@ -1,0 +1,6 @@
+{
+  "name": "Code the Countdown: Logistics Factory",
+  "description": "An interactive, isometric 3D canvas animation for a countdown to Google I/O, utilizing vanilla HTML5 Canvas to render a glowing cyber-factory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
